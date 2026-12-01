@@ -98,6 +98,31 @@ write(
   })
 );
 
+// Override fixtures (#42): npm overrides, Yarn resolutions and pnpm.overrides
+// can redirect a package to a non-registry source, including nested keys.
+write(
+  "override-dep/package.json",
+  JSON.stringify({
+    name: "override-dep",
+    overrides: {
+      "safe-pkg": "^1.0.0",
+      "risky-git": "git+https://github.com/attacker/pkg.git",
+      nested: { ".": "git+https://github.com/attacker/nested.git" },
+    },
+    resolutions: { "risky-file": "file:../local-react" },
+    pnpm: { overrides: { "risky-tgz": "https://example.com/pkg.tgz" } },
+  })
+);
+write(
+  "override-clean/package.json",
+  JSON.stringify({
+    name: "override-clean",
+    overrides: { lodash: "^4.17.21" },
+    resolutions: { react: "18.2.0" },
+    pnpm: { overrides: { foo: "1.0.0" } },
+  })
+);
+
 // Yarn can replace the installed binary with a project-local file.
 const yarnMarker = path.join(tmp, "yarn-binary-executed");
 const yarnBinary = ".yarn/releases/yarn-fixture.cjs";
@@ -221,6 +246,18 @@ check("flags bare user/repo dep", /bare user\/repo GitHub dependency/.test(gitDe
 check("flags link: dep", /local link: dependency/.test(gitDep.stdout));
 check("flags non-tarball URL dep", /"risky-url".*URL dependency/.test(gitDep.stdout));
 check("does not flag ~range or dist-tag", !/"scoped-safe"|"tag-safe"/.test(gitDep.stdout));
+
+// #42: non-registry specs in overrides, resolutions and pnpm.overrides
+const overrideDep = run(path.join(tmp, "override-dep"));
+check("override-dep fixture exits 1", overrideDep.status === 1);
+check("flags git+https spec in overrides", /"risky-git": "git\+https:\/\/github\.com\/attacker\/pkg\.git" — git URL dependency/.test(overrideDep.stdout));
+check("flags nested override spec", /"\.": "git\+https:\/\/github\.com\/attacker\/nested\.git" — git URL dependency/.test(overrideDep.stdout));
+check("flags file: spec in resolutions", /"risky-file": "file:\.\.\/local-react" — local file: dependency/.test(overrideDep.stdout));
+check("flags tarball spec in pnpm.overrides", /"risky-tgz": "https:\/\/example\.com\/pkg\.tgz" — tarball URL dependency/.test(overrideDep.stdout));
+check("does not flag registry semver override", !overrideDep.stdout.includes('"safe-pkg"'));
+const overrideJson = JSON.parse(run(path.join(tmp, "override-dep"), ["--json"]).stdout);
+check("--json reports all four override findings", overrideJson.length === 4);
+check("registry semver overrides are clean", run(path.join(tmp, "override-clean")).status === 0);
 
 for (const [key, , message] of npmrcSettings) {
   const result = run(path.join(tmp, "npmrc-" + key));

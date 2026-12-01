@@ -92,20 +92,36 @@ function checkPackage(file) {
     flag(file, "trustedDependencies lets these packages run install scripts under Bun: " + pkg.trustedDependencies.slice(0, 10).join(", "));
   }
 
+  const checkSpec = (name, spec) => {
+    if (typeof spec !== "string") return;
+    for (const [re, why] of NON_REGISTRY_DEP) {
+      if (re.test(spec)) {
+        flag(file, `"${name}": "${spec}" — ${why}`);
+        break;
+      }
+    }
+  };
+
   const depFields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
   for (const field of depFields) {
     const deps = pkg[field];
     if (!deps || typeof deps !== "object") continue;
-    for (const [name, spec] of Object.entries(deps)) {
-      if (typeof spec !== "string") continue;
-      for (const [re, why] of NON_REGISTRY_DEP) {
-        if (re.test(spec)) {
-          flag(file, `"${name}": "${spec}" — ${why}`);
-          break;
-        }
-      }
-    }
+    for (const [name, spec] of Object.entries(deps)) checkSpec(name, spec);
   }
+
+  // npm overrides, Yarn resolutions and pnpm.overrides can redirect a
+  // normal-looking package name to a git URL, tarball, file: path or other
+  // non-registry source. Keys may nest (for example "foo": { ".": "git+https://..." }),
+  // so check every string value at any depth, not just the top level.
+  const walkSpecs = (obj) => {
+    if (!obj || typeof obj !== "object") return;
+    for (const [name, value] of Object.entries(obj)) {
+      if (typeof value === "string") checkSpec(name, value);
+      else walkSpecs(value);
+    }
+  };
+  for (const field of ["overrides", "resolutions"]) walkSpecs(pkg[field]);
+  if (pkg.pnpm && typeof pkg.pnpm === "object") walkSpecs(pkg.pnpm.overrides);
 }
 
 function checkSource(file) {
