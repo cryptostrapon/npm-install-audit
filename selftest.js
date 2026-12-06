@@ -708,5 +708,16 @@ check("ignores [hooks] and _.source inside multiline TOML strings", run(path.joi
 check("handles long malformed key-like line in mise.toml without hanging or false positive", run(path.join(tmp, "mise-redos")).status === 0);
 check("ignores a lookalike mise.toml.example file name", run(path.join(tmp, "mise-lookalike")).status === 0);
 
+// allow-git (.npmrc) and approvedGitRepositories (.yarnrc.yml)
+write("gitdep-cfg-bad/.npmrc", "allow-git=all\n");
+write("gitdep-cfg-bad/.yarnrc.yml", "approvedGitRepositories:\n  - \"https://github.com/example/repo\"\n");
+const gitCfgBad = run(path.join(tmp, "gitdep-cfg-bad"));
+check("flags allow-git in .npmrc", gitCfgBad.status === 1 && /allow-git permits git dependencies/.test(gitCfgBad.stdout));
+check("flags approvedGitRepositories in .yarnrc.yml", /approvedGitRepositories allows git dependencies/.test(gitCfgBad.stdout));
+
+write("gitdep-cfg-clean/.npmrc", "allow-git=none\n");
+write("gitdep-cfg-clean/.yarnrc.yml", "approvedGitRepositories: []\n");
+check("ignores allow-git=none and empty approvedGitRepositories", run(path.join(tmp, "gitdep-cfg-clean")).status === 0);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);

@@ -314,10 +314,12 @@ function checkRegistryConfig(file) {
     if (/^https?:\/\//i.test(configured)) flag(file, "plugins fetches a plugin over the network and loads it on every Yarn command: " + configured.replace(/\/\/[^/@]+@/, "//***@"));
   };
   let plugins = false;
+  let inApprovedGitRepos = false;
   for (const raw of text.split(/\r\n|\r|\n/)) {
     const line = raw.trim();
     // A block sequence entry (`- path: ...`) and a flow mapping are part of the plugins value, indented or not.
     if (plugins && line && !/^\s/.test(raw) && !/^-/.test(line) && !/^\{/.test(line) && !line.startsWith("#") && !line.startsWith(";") && !/^plugins\s*:/.test(line)) plugins = false;
+    if (inApprovedGitRepos && line && !/^\s/.test(raw) && !/^-/.test(line) && !line.startsWith("#") && !line.startsWith(";") && !/^approvedGitRepositories\s*:/.test(line)) inApprovedGitRepos = false;
     if (!line || line.startsWith("#") || line.startsWith(";")) continue;
     if (yarn && /^plugins\s*:/.test(line)) {
       const inline = line.replace(/^plugins\s*:\s*/, "").trim();
@@ -335,6 +337,27 @@ function checkRegistryConfig(file) {
       if (pathLine) { pluginPath(pathLine[1]); continue; }
       const specLine = line.match(/^[-{]?\s*spec\s*:\s*(.*)$/);
       if (specLine) { pluginSpec(specLine[1]); continue; }
+    }
+    if (yarn && inApprovedGitRepos) {
+      const item = line.match(/^-\s+(.+)$/);
+      if (item) {
+        const entry = item[1].replace(/\s+#.*$/, "").replace(/^["']|["']$/g, "").trim();
+        if (entry) {
+          flag(file, "approvedGitRepositories allows git dependencies to run prepack on install (even when scripts are turned off): " + entry);
+        }
+        continue;
+      }
+      inApprovedGitRepos = false;
+    }
+    const approvedGit = yarn && line.match(/^approvedGitRepositories\s*:\s*(.*)$/);
+    if (approvedGit) {
+      const val = approvedGit[1].replace(/\s+#.*$/, "").trim();
+      if (!val) {
+        inApprovedGitRepos = true;
+      } else if (!/^(\[\s*\]|null|~)$/i.test(val)) {
+        flag(file, "approvedGitRepositories allows git dependencies to run prepack on install (even when scripts are turned off): " + val);
+      }
+      continue;
     }
     const classicPath = yarnClassic && line.match(/^yarn-path\s+(.*)$/);
     if (classicPath) {
@@ -359,6 +382,16 @@ function checkRegistryConfig(file) {
     }
     if (yarn ? /^npmAuth(Token|Ident)\s*:/.test(line) : /(^|:)_(authToken|auth|password)\s*=/.test(line)) {
       flag(file, "ships a registry auth token, so the install can fetch packages the public registry does not show (token not printed)");
+      continue;
+    }
+    const allowGit = /\.npmrc$/.test(file) && line.match(/^allow-git\s*=\s*(.*)$/);
+    if (allowGit) {
+      const value = allowGit[1].trim();
+      const quoted = value.match(/^(["'])(.*?)\1\s*(?:[;#].*)?$/);
+      const configured = (quoted ? quoted[2] : value.split(/[;#]/)[0]).trim();
+      if (configured && configured.toLowerCase() !== "none") {
+        flag(file, "allow-git permits git dependencies, which can run prepare or prepack on install even when scripts are turned off in some package manager versions: " + configured);
+      }
       continue;
     }
     const setting = /\.npmrc$/.test(file) && line.match(/^(['"]?)(script-shell|ignore-scripts|node-options|init-module|extension-file|git|browser|editor)\1(?:\s*\[\s*\d*\s*\])?\s*=\s*(.*)$/);
