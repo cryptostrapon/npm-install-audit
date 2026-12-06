@@ -11,6 +11,7 @@ It reads the project without running it and flags the places where code can run 
 - **install hooks** in `package.json` (`preinstall`, `install`, `postinstall`, `prepare`) and dependencies that bypass the npm registry (git, tarball, `file:`, also inside `overrides`, `resolutions` and lockfile `resolved` URLs);
 - **package manager config** that changes what runs: `.npmrc`, `.yarnrc` / `.yarnrc.yml`, `.pnpmfile.cjs`, `bunfig.toml`, Corepack `packageManager` URLs, registry tokens and custom registries;
 - **code that runs without npm install:** `.git/hooks`, risky `.git/config`, VS Code folder-open tasks, dev container commands, `.envrc`;
+- **git hook managers** that persist hooks across git operations once installed: `.husky/` hooks, `lefthook.yml` / `.lefthook.yml`, and `simple-git-hooks` in `package.json`;
 - **suspicious patterns** in `.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx` and `.sh` files that fake interview repos and malicious packages tend to use.
 
 No dependencies. No network. Read only. Tested on Linux, Windows and macOS with Node 18, 20 and 22.

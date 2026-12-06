@@ -117,6 +117,15 @@ function checkPackage(file) {
     flag(file, "packageManager points Corepack at a URL or file (Corepack runs it when COREPACK_ENABLE_UNSAFE_CUSTOM_URLS=1): " + pkg.packageManager.replace(/\/\/[^@\/]*@/, "//"));
   }
 
+  if (pkg["simple-git-hooks"] && typeof pkg["simple-git-hooks"] === "object" && !Array.isArray(pkg["simple-git-hooks"])) {
+    const hooks = Object.keys(pkg["simple-git-hooks"]).filter((k) => !k.startsWith("_") && k !== "preserveUnused");
+    if (hooks.length) {
+      flag(file, "simple-git-hooks defines git hooks (" + hooks.join(", ") + ") that run after the hook manager is installed (review to confirm they are expected)");
+    } else {
+      flag(file, "simple-git-hooks field installs git hooks that run after the hook manager is installed (review to confirm they are expected)");
+    }
+  }
+
   const checkSpec = (name, spec) => {
     if (typeof spec !== "string") return;
     for (const [re, why] of NON_REGISTRY_DEP) {
@@ -405,6 +414,28 @@ function checkEditorConfig(dir) {
   if (/"runOn"\s*:\s*"folderOpen"/.test(text)) flag(tasks, "VS Code task runs when the folder is opened");
 }
 
+
+function checkLefthook(file) {
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
+  const hooks = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^([a-z][a-z0-9-]*):\s*(?:#.*)?$/.exec(line);
+    if (m && m[1] !== "extends" && m[1] !== "skip_output" && m[1] !== "output" && m[1] !== "colors" && m[1] !== "no_tty" && m[1] !== "min_version" && m[1] !== "source_dir" && m[1] !== "source_dir_local" && m[1] !== "rc" && m[1] !== "assert_lefthook_installed" && m[1] !== "templates") {
+      hooks.push(m[1]);
+    }
+  }
+  const detail = hooks.length ? " (" + hooks.slice(0, 10).join(", ") + ")" : "";
+  flag(file, "lefthook config defines git hooks" + detail + " that run after the hook manager is installed (review to confirm they are expected)");
+}
+
+function checkHuskyHook(file, hookName) {
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
+  if (!text.trim()) return;
+  flag(file, "Husky git hook (" + hookName + ") will run after the hook manager is installed (review to confirm it is expected)");
+}
+
 function walk(dir, depth) {
   if (depth > 8) return;
   let entries;
@@ -413,11 +444,18 @@ function walk(dir, depth) {
   } catch {
     return;
   }
+  const relDirParts = path.relative(root, dir).split(path.sep);
+  const inHuskyDir = relDirParts[relDirParts.length - 1] === ".husky";
+  const inHuskyInternal = relDirParts.includes(".husky") && relDirParts.includes("_");
   for (const e of entries) {
     if (SKIP_DIRS.has(e.name)) continue;
     const p = path.join(dir, e.name);
     if (e.isSymbolicLink()) continue;
-    if (e.isDirectory()) { walk(p, depth + 1); continue; }
+    if (e.isDirectory()) {
+      if (inHuskyDir && e.name === "_") continue;
+      walk(p, depth + 1);
+      continue;
+    }
     if (!e.isFile()) continue;
     if (e.name === "package.json") { checkPackage(p); continue; }
     if (e.name === "package-lock.json" || e.name === "npm-shrinkwrap.json") { checkLockfile(p); continue; }
@@ -427,6 +465,8 @@ function walk(dir, depth) {
     if (e.name === ".npm-extension.mjs" || e.name === ".npm-extension.cjs") {
       flag(p, "npm 12 extension file: npm loads it as code when you install, pack or publish here, and npm pack still runs it with --ignore-scripts on npm 12.2.3 (npm/cli#10304)");
     }
+    if (inHuskyDir && !inHuskyInternal && !e.name.startsWith(".")) checkHuskyHook(p, e.name);
+    if (e.name === "lefthook.yml" || e.name === ".lefthook.yml") checkLefthook(p);
     if (e.name === ".devcontainer.json" || (e.name === "devcontainer.json" && path.relative(root, p).split(path.sep).includes(".devcontainer"))) checkDevcontainer(p);
     if (e.name === "bunfig.toml") checkBunfig(p);
     if (SOURCE_EXT.test(e.name)) {

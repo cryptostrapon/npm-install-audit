@@ -331,6 +331,22 @@ write("bun-trusted-empty/package.json", JSON.stringify({ name: "bun-trusted-empt
 write("direnv/.envrc" , "export FOO=bar\n");
 write("direnv-lookalike/envrc" ,"export FOO=bar\n");
 
+// git hook managers: Husky, lefthook, simple-git-hooks
+write("husky/.husky/pre-commit", "npm test\n");
+write("husky/.husky/_/husky.sh", "# internal husky helper\n");
+write("husky-empty/.husky/pre-commit", "   \n");
+write("husky-empty/.husky/_/husky.sh", "# internal husky helper\n");
+write("husky-lookalike/husky/pre-commit", "npm test\n");
+
+write("lefthook/lefthook.yml", "pre-commit:\n  commands:\n    lint:\n      run: npm run lint\npost-merge:\n  commands:\n    install:\n      run: npm ci\n");
+write("lefthook-dot/.lefthook.yml", "pre-push:\n  commands:\n    test:\n      run: npm test\n");
+write("lefthook-lookalike/lefthook.yaml.bak", "pre-commit:\n  commands:\n    lint:\n      run: npm run lint\n");
+
+write("simple-git-hooks/package.json", JSON.stringify({
+  name: "simple-git-hooks-test",
+  "simple-git-hooks": { "pre-commit": "npx lint-staged", "post-merge": "npm install" }
+}));
+
 const run = (dir, extra = []) =>
   spawnSync(process.execPath, [path.join(__dirname, "audit.js"), ...extra, dir], { encoding: "utf8" });
 
@@ -576,6 +592,21 @@ check("ignores an empty trustedDependencies list", run(path.join(tmp, "bun-trust
 const direnv = run(path.join(tmp, "direnv"));
 check("flags .envrc (direnv)", direnv.status === 1 && /\.envrc: shell script that direnv runs/.test(direnv.stdout));
 check("ignores a lookalike envrc file name", run(path.join(tmp, "direnv-lookalike")).status === 0);
+
+// git hook managers
+const husky = run(path.join(tmp, "husky"));
+check("flags .husky hook files with hook name", husky.status === 1 && /pre-commit.*run after the hook manager is installed/.test(husky.stdout) && !/husky\.sh/.test(husky.stdout));
+check("ignores empty .husky hook files and _/ helper dir", run(path.join(tmp, "husky-empty")).status === 0);
+check("ignores lookalike husky/ directory", run(path.join(tmp, "husky-lookalike")).status === 0);
+
+const lefthook = run(path.join(tmp, "lefthook"));
+check("flags lefthook.yml with defined hooks", lefthook.status === 1 && /lefthook\.yml:.*pre-commit, post-merge.*run after the hook manager is installed/.test(lefthook.stdout));
+const lefthookDot = run(path.join(tmp, "lefthook-dot"));
+check("flags .lefthook.yml with defined hooks", lefthookDot.status === 1 && /\.lefthook\.yml:.*pre-push.*run after the hook manager is installed/.test(lefthookDot.stdout));
+check("ignores lookalike lefthook filename", run(path.join(tmp, "lefthook-lookalike")).status === 0);
+
+const sgh = run(path.join(tmp, "simple-git-hooks"));
+check("flags simple-git-hooks in package.json with defined hooks", sgh.status === 1 && /simple-git-hooks.*pre-commit, post-merge.*run after the hook manager is installed/.test(sgh.stdout));
 
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);
