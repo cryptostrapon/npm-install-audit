@@ -400,6 +400,86 @@ function checkBunfig(file) {
   if (credentials) flag(file, "ships registry credentials, so the install can fetch packages the public registry does not show (not printed)");
 }
 
+function updateMultiline(line, current) {
+  let i = 0;
+  if (current) {
+    while (i < line.length) {
+      if (current === '"""' && line[i] === "\\") { i += 2; continue; }
+      if (line.startsWith(current, i)) { current = null; i += 3; break; }
+      i++;
+    }
+    if (current) return current;
+  }
+  while (i < line.length) {
+    const ch = line[i];
+    if (ch === "#") break;
+    if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
+      const delim = line.slice(i, i + 3);
+      i += 3;
+      let closed = false;
+      while (i < line.length) {
+        if (delim === '"""' && line[i] === "\\") { i += 2; continue; }
+        if (line.startsWith(delim, i)) { closed = true; i += 3; break; }
+        i++;
+      }
+      if (!closed) return delim;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i++;
+      while (i < line.length) {
+        if (ch === '"' && line[i] === "\\") { i += 2; continue; }
+        if (line[i] === ch) { i++; break; }
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return null;
+}
+
+function checkMise(file) {
+  let text = "";
+  try { text = readSmall(file, 2e5) ?? ""; } catch { return; }
+  let section = "";
+  let flaggedHooks = false;
+  let multiline = null;
+  for (const raw of text.split(/\r?\n/)) {
+    if (multiline) {
+      multiline = updateMultiline(raw, multiline);
+      continue;
+    }
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    multiline = updateMultiline(line, null);
+    const head = line.match(/^\[\[?([^\[\]]+?)\]\]?\s*(?:#.*)?$/);
+    if (head) {
+      section = head[1].trim();
+      if ((section === "hooks" || section.startsWith("hooks.")) && !flaggedHooks) {
+        flaggedHooks = true;
+        flag(file, "mise [" + section + "] section can run shell commands automatically");
+      } else if (section === "env._.source" || section === "env._.file") {
+        flag(file, "mise [" + section + "] can load or execute external scripts/files in your shell environment");
+      }
+      continue;
+    }
+    const kv = line.match(/^((?:"[^"]+"|[\w.-]+)(?:\.(?:"[^"]+"|[\w.-]+))*)\s*=\s*(.*)$/);
+    if (!kv) continue;
+    const key = kv[1].replace(/"/g, "");
+    if (section === "" && (key === "hooks" || key.startsWith("hooks.")) && !flaggedHooks) {
+      flaggedHooks = true;
+      flag(file, "mise hooks configuration can run shell commands automatically");
+      continue;
+    }
+    if ((section === "env" && (key === "_.source" || key === "_.file")) ||
+        (section === "env._" && (key === "source" || key === "file"))) {
+      const shownKey = section === "env._" ? "_." + key : key;
+      flag(file, "mise [env] " + shownKey + " can load or execute external scripts/files in your shell environment");
+    }
+  }
+}
+
 function checkGit(dir) {
   const gitDir = path.join(dir, ".git");
   let st;
@@ -491,6 +571,7 @@ function walk(dir, depth) {
     if (e.name === "lefthook.yml" || e.name === ".lefthook.yml") checkLefthook(p);
     if (e.name === ".devcontainer.json" || (e.name === "devcontainer.json" && path.relative(root, p).split(path.sep).includes(".devcontainer"))) checkDevcontainer(p);
     if (e.name === "bunfig.toml") checkBunfig(p);
+    if (e.name === "mise.toml" || e.name === ".mise.toml") checkMise(p);
     if (SOURCE_EXT.test(e.name)) {
       let size = 0;
       try { size = fs.statSync(p).size; } catch { continue; }

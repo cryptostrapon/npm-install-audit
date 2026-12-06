@@ -360,6 +360,17 @@ write("simple-git-hooks/package.json", JSON.stringify({
   "simple-git-hooks": { "pre-commit": "npx lint-staged", "post-merge": "npm install" }
 }));
 
+// mise: [hooks] and [env] _.source / _.file in mise.toml, .mise.toml, .config/mise.toml
+const miseMarker = path.join(tmp, "mise-hook-executed");
+write("mise-hooks/mise.toml", "[tools]\nnode = \"22\"\n\n[hooks]\nenter = \"node -e \\\"require('fs').writeFileSync(" + JSON.stringify(miseMarker).replace(/"/g, "'") + ", 'executed')\\\"\"\n");
+write("mise-dot/.mise.toml", "# project mise config\r\n[env]\r\n  _.source = \"./setup.sh\" # shell script\r\n  NODE_ENV = \"development\"\r\n");
+write("mise-config/.config/mise.toml", "[env]\n_.file = \".env.local\"\n");
+write("mise-env-table/mise.toml", "[env._]\nsource = \"./a.sh\"\nfile = \".env\"\n\n[[env._.file]]\npath = \".env.extra\"\n");
+write("mise-tools-only/mise.toml", "[tools]\nnode = \"22\"\npnpm = \"9\"\n");
+write("mise-safe/.mise.toml", "[tools] # [hooks]\nnode = \"22\"\n# [hooks]\n# enter = \"echo hi\"\n[env]\nNODE_ENV = \"test\"\n# _.source = \"./ignored.sh\"\n# _.file = \".env\"\n[other]\n_.source = \"./not-env.sh\"\n_.file = \".not-env\"\n");
+write("mise-multiline/mise.toml", '[tools]\nnode = "22"\n\ndescription = """\n[hooks]\nenter = "echo unsafe"\n\n[env]\n_.source = "./fake.sh"\n"""\n\nnote = \'\'\'\n[hooks]\nenter = "echo also-safe"\n\'\'\'\n');
+write("mise-lookalike/mise.toml.example", "[hooks]\nenter = \"echo ignored\"\n");
+
 const run = (dir, extra = []) =>
   spawnSync(process.execPath, [path.join(__dirname, "audit.js"), ...extra, dir], { encoding: "utf8" });
 
@@ -627,6 +638,21 @@ check("ignores lookalike lefthook filename", run(path.join(tmp, "lefthook-lookal
 
 const sgh = run(path.join(tmp, "simple-git-hooks"));
 check("flags simple-git-hooks in package.json with defined hooks", sgh.status === 1 && /simple-git-hooks.*pre-commit, post-merge.*run after the hook manager is installed/.test(sgh.stdout));
+
+// mise
+const miseHooks = run(path.join(tmp, "mise-hooks"));
+check("flags [hooks] in mise.toml", miseHooks.status === 1 && /mise\.toml: mise \[hooks\] section can run shell commands automatically/.test(miseHooks.stdout));
+check("does not execute commands in mise.toml [hooks]", !fs.existsSync(miseMarker));
+const miseDot = run(path.join(tmp, "mise-dot"));
+check("flags _.source under [env] in .mise.toml (with CRLF and comments)", miseDot.status === 1 && /\.mise\.toml: mise \[env\] _\.source/.test(miseDot.stdout));
+const miseConfig = JSON.parse(run(path.join(tmp, "mise-config"), ["--json"]).stdout);
+check("flags _.file under [env] in .config/mise.toml via --json", miseConfig.length === 1 && miseConfig[0].file === path.join(".config", "mise.toml") && miseConfig[0].rule.includes("_.file"));
+const miseEnvTable = JSON.parse(run(path.join(tmp, "mise-env-table"), ["--json"]).stdout);
+check("flags [env._] source/file and [[env._.file]] in mise.toml", miseEnvTable.length === 3);
+check("does not flag mise.toml containing only [tools]", run(path.join(tmp, "mise-tools-only")).status === 0);
+check("ignores commented-out mise hooks, safe [env] keys and non-[env] sections", run(path.join(tmp, "mise-safe")).status === 0);
+check("ignores [hooks] and _.source inside multiline TOML strings", run(path.join(tmp, "mise-multiline")).status === 0);
+check("ignores a lookalike mise.toml.example file name", run(path.join(tmp, "mise-lookalike")).status === 0);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);

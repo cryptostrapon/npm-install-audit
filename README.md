@@ -164,6 +164,7 @@ The step fails when anything is flagged and sets the `findings` output to the nu
 - VS Code tasks that run when the folder is opened (`"runOn": "folderOpen"`)
 - `.envrc` files, which [direnv](https://direnv.net/) runs as a shell script when you enter the folder after `direnv allow` (also common in legitimate projects)
 - git hooks set up by a hook manager: files in `.husky/` (not its `_/` helper folder), hook keys in `lefthook.yml` or `.lefthook.yml`, and a `simple-git-hooks` field in `package.json`, which run on git commands once the manager is installed (also common in legitimate projects)
+- `mise.toml`, `.mise.toml` and `.config/mise.toml` configurations that use `[hooks]` or `_.source` / `_.file` under `[env]` (files containing only `[tools]` are not flagged)
 - `yarnPath` in `.yarnrc.yml`, which configures Yarn to run a project-supplied binary instead of the installed one (also common in legitimate projects)
 - `yarn-path` in Yarn 1 `.yarnrc`, which delegates to a project-supplied Yarn binary unless set to unquoted `false`
 - a `packageManager` field in `package.json` that points [Corepack](https://nodejs.org/api/corepack.html) at a URL or a `file:` path, which Corepack fetches and runs when `COREPACK_ENABLE_UNSAFE_CUSTOM_URLS=1` is set
