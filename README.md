@@ -153,6 +153,7 @@ The step fails when anything is flagged and sets the `findings` output to the nu
 - active git hooks in `.git/hooks` (anything that is not a `.sample` file), and hooks that download and run code
 - risky `.git/config` entries: `core.hooksPath`, `core.fsmonitor`, `sshCommand`, `pager`, `editor`, aliases that run shell commands, filter and diff drivers
 - VS Code tasks that run when the folder is opened (`"runOn": "folderOpen"`)
+- MCP server `command` entries in `.cursor/mcp.json`, `.vscode/mcp.json` and root `mcp.json`, which start a local command when the editor or coding agent loads the project (also common in legitimate projects)
 - `.envrc` files, which [direnv](https://direnv.net/) runs as a shell script when you enter the folder after `direnv allow` (also common in legitimate projects)
 - `yarnPath` in `.yarnrc.yml`, which configures Yarn to run a project-supplied binary instead of the installed one (also common in legitimate projects)
 - `yarn-path` in Yarn 1 `.yarnrc`, which delegates to a project-supplied Yarn binary unless set to unquoted `false`
@@ -191,6 +192,8 @@ A clean result is not proof of safety. Obfuscated code, code fetched later, and 
 ## Before a coding agent runs install
 
 Coding agents can run `npm install` as soon as you ask them to set up a repo. If the repo came from someone you do not know, check it first and keep the agent from installing until you have read the findings:
+
+This also catches project MCP server commands in `.cursor/mcp.json`, `.vscode/mcp.json` and `mcp.json` before an editor or agent starts them.
 
 ```sh
 cd /path/to/trusted-tools/npm-install-audit
