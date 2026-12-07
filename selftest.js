@@ -577,5 +577,16 @@ const direnv = run(path.join(tmp, "direnv"));
 check("flags .envrc (direnv)", direnv.status === 1 && /\.envrc: shell script that direnv runs/.test(direnv.stdout));
 check("ignores a lookalike envrc file name", run(path.join(tmp, "direnv-lookalike")).status === 0);
 
+// allow-git (.npmrc) and approvedGitRepositories (.yarnrc.yml)
+write("gitdep-cfg-bad/.npmrc", "allow-git=all\n");
+write("gitdep-cfg-bad/.yarnrc.yml", "approvedGitRepositories:\n  - \"https://github.com/example/repo\"\n");
+const gitCfgBad = run(path.join(tmp, "gitdep-cfg-bad"));
+check("flags allow-git in .npmrc", gitCfgBad.status === 1 && /allow-git permits git dependencies/.test(gitCfgBad.stdout));
+check("flags approvedGitRepositories in .yarnrc.yml", /approvedGitRepositories allows git dependencies/.test(gitCfgBad.stdout));
+
+write("gitdep-cfg-clean/.npmrc", "allow-git=none\n");
+write("gitdep-cfg-clean/.yarnrc.yml", "approvedGitRepositories: []\n");
+check("ignores allow-git=none and empty approvedGitRepositories", run(path.join(tmp, "gitdep-cfg-clean")).status === 0);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);

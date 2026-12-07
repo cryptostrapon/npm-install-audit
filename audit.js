@@ -59,19 +59,21 @@ const RISKY = [
   ],
 ];
 
+const GIT_DEP_NOTE = " — git dependencies can run prepare or prepack on install even when scripts are turned off in some package manager versions";
+
 const NON_REGISTRY_DEP = [
-  [/^git\+https?:\/\//i,  "git URL dependency (bypasses npm registry)"],
-  [/^git\+ssh:\/\//i,     "git+ssh URL dependency (bypasses npm registry)"],
-  [/^git(\+file)?:\/\//i, "git:// URL dependency (bypasses npm registry)"],
-  [/^github:/i,           "GitHub shorthand dependency (bypasses npm registry)"],
-  [/^bitbucket:/i,        "Bitbucket shorthand dependency (bypasses npm registry)"],
-  [/^gitlab:/i,           "GitLab shorthand dependency (bypasses npm registry)"],
+  [/^git\+https?:\/\//i,  "git URL dependency (bypasses npm registry)" + GIT_DEP_NOTE],
+  [/^git\+ssh:\/\//i,     "git+ssh URL dependency (bypasses npm registry)" + GIT_DEP_NOTE],
+  [/^git(\+file)?:\/\//i, "git:// URL dependency (bypasses npm registry)" + GIT_DEP_NOTE],
+  [/^github:/i,           "GitHub shorthand dependency (bypasses npm registry)" + GIT_DEP_NOTE],
+  [/^bitbucket:/i,        "Bitbucket shorthand dependency (bypasses npm registry)" + GIT_DEP_NOTE],
+  [/^gitlab:/i,           "GitLab shorthand dependency (bypasses npm registry)" + GIT_DEP_NOTE],
   [/^https?:\/\/.*\.(tgz|tar\.gz)(#.*)?$/i, "tarball URL dependency (bypasses npm registry)"],
   [/^https?:\/\//i,       "URL dependency (bypasses npm registry)"],
   [/^file:/i,             "local file: dependency (install-time arbitrary path)"],
   [/^link:/i,             "local link: dependency (install-time arbitrary path)"],
   // npm reads a bare "user/repo" (optionally "#ref") as a GitHub repo
-  [/^[A-Za-z0-9][\w.-]*\/[\w.-]+(#\S*)?$/, "bare user/repo GitHub dependency (bypasses npm registry)"],
+  [/^[A-Za-z0-9][\w.-]*\/[\w.-]+(#\S*)?$/, "bare user/repo GitHub dependency (bypasses npm registry)" + GIT_DEP_NOTE],
 ];
 
 const SOURCE_EXT = /\.(js|cjs|mjs|jsx|ts|mts|cts|tsx|sh)$/;
@@ -272,9 +274,31 @@ function checkRegistryConfig(file) {
   try { text = readSmall(file, 2e5) ?? ""; } catch { return; }
   const yarn = /\.yarnrc\.yml$/.test(file);
   const yarnClassic = /[\\/]\.yarnrc$/.test(file);
+  let inApprovedGitRepos = false;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith("#") || line.startsWith(";")) continue;
+    if (yarn && inApprovedGitRepos) {
+      const item = line.match(/^-\s+(.+)$/);
+      if (item) {
+        const entry = item[1].replace(/\s+#.*$/, "").replace(/^["']|["']$/g, "").trim();
+        if (entry) {
+          flag(file, "approvedGitRepositories allows git dependencies to run prepack on install even when scripts are turned off: " + entry);
+        }
+        continue;
+      }
+      inApprovedGitRepos = false;
+    }
+    const approvedGit = yarn && line.match(/^approvedGitRepositories\s*:\s*(.*)$/);
+    if (approvedGit) {
+      const val = approvedGit[1].replace(/\s+#.*$/, "").trim();
+      if (!val) {
+        inApprovedGitRepos = true;
+      } else if (!/^(\[\s*\]|null|~)$/i.test(val)) {
+        flag(file, "approvedGitRepositories allows git dependencies to run prepack on install even when scripts are turned off: " + val);
+      }
+      continue;
+    }
     const classicPath = yarnClassic && line.match(/^yarn-path\s+(.*)$/);
     if (classicPath) {
       const value = classicPath[1].trim();
@@ -298,6 +322,16 @@ function checkRegistryConfig(file) {
     }
     if (yarn ? /^npmAuth(Token|Ident)\s*:/.test(line) : /(^|:)_(authToken|auth|password)\s*=/.test(line)) {
       flag(file, "ships a registry auth token, so the install can fetch packages the public registry does not show (token not printed)");
+      continue;
+    }
+    const allowGit = /\.npmrc$/.test(file) && line.match(/^allow-git\s*=\s*(.*)$/);
+    if (allowGit) {
+      const value = allowGit[1].trim();
+      const quoted = value.match(/^(["'])(.*?)\1\s*(?:[;#].*)?$/);
+      const configured = (quoted ? quoted[2] : value.split(/[;#]/)[0]).trim();
+      if (configured && configured.toLowerCase() !== "none") {
+        flag(file, "allow-git permits git dependencies, which can run prepare or prepack on install even when scripts are turned off in some package manager versions: " + configured);
+      }
       continue;
     }
     const setting = /\.npmrc$/.test(file) && line.match(/^(script-shell|ignore-scripts|node-options|init-module|extension-file)\s*=\s*(.*)$/);
