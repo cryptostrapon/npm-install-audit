@@ -385,6 +385,14 @@ check("flags .cursor/mcp.json command", /\.cursor\/mcp\.json: MCP server "demo" 
 check("flags .vscode/mcp.json command", /\.vscode\/mcp\.json: MCP server "vsdemo" starts a local command/.test(mcpCmd.stdout));
 check("flags root mcp.json command", /mcp\.json: MCP server "rootdemo" starts a local command/.test(mcpCmd.stdout));
 
+check("MCP text findings show commands but omit arguments", mcpCmd.stdout.includes("(node)") &&
+  mcpCmd.stdout.includes("(npx)") && !mcpCmd.stdout.includes("server.js") && !mcpCmd.stdout.includes("example-mcp"));
+const mcpJson = run(path.join(tmp, "mcp-cmd"), ["--json"]);
+const mcpFindings = JSON.parse(mcpJson.stdout);
+check("MCP JSON findings show commands but omit arguments", mcpFindings.length === 3 &&
+  mcpJson.stdout.includes("(node)") && mcpJson.stdout.includes("(npx)") &&
+  !mcpJson.stdout.includes("server.js") && !mcpJson.stdout.includes("example-mcp"));
+
 const mcpRemote = run(path.join(tmp, "mcp-remote"));
 check("does not flag MCP config without command", mcpRemote.status === 0);
 

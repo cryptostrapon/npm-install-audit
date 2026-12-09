@@ -401,10 +401,11 @@ function checkGit(dir) {
 function checkMcpConfig(file) {
   let text;
   try {
-    text = fs.readFileSync(file, "utf8");
+    text = readSmall(file, 2e5);
   } catch {
     return;
   }
+  if (text === null) return;
   let cfg;
   try {
     cfg = JSON.parse(text);
@@ -418,9 +419,8 @@ function checkMcpConfig(file) {
   if (!servers || typeof servers !== "object") return;
   for (const [name, entry] of Object.entries(servers)) {
     if (entry && typeof entry === "object" && typeof entry.command === "string" && entry.command.trim()) {
-      const detail = Array.isArray(entry.args) && entry.args.length
-        ? " (" + entry.command + " " + entry.args.join(" ") + ")"
-        : " (" + entry.command + ")";
+      // Arguments can contain credentials; do not include them in a finding.
+      const detail = " (" + entry.command + ")";
       flag(file, "MCP server \"" + name + "\" starts a local command when the editor or agent loads the project" + detail);
     }
   }
