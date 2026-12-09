@@ -416,8 +416,9 @@ function checkEditorConfig(dir) {
 
 
 function checkLefthook(file) {
-  let text = "";
-  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
+  let text;
+  try { text = readSmall(file, 2e5); } catch { return; }
+  if (text === null) return;
   const hooks = [];
   for (const line of text.split(/\r?\n/)) {
     const m = /^([a-z][a-z0-9-]*):\s*(?:#.*)?$/.exec(line);
@@ -430,8 +431,8 @@ function checkLefthook(file) {
 }
 
 function checkHuskyHook(file, hookName) {
-  let text = "";
-  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
+  let text;
+  try { text = readSmall(file, 2e5) ?? ""; } catch { return; }
   if (!text.trim()) return;
   flag(file, "Husky git hook (" + hookName + ") will run after the hook manager is installed (review to confirm it is expected)");
 }
