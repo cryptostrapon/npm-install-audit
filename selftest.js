@@ -381,8 +381,10 @@ const vc = run(path.join(tmp, "vscodepad"));
 check("flags VS Code folderOpen task", /VS Code task runs when the folder is opened/.test(vc.stdout));
 
 const mcpCmd = run(path.join(tmp, "mcp-cmd"));
-check("flags .cursor/mcp.json command", /\.cursor\/mcp\.json: MCP server "demo" starts a local command/.test(mcpCmd.stdout));
-check("flags .vscode/mcp.json command", /\.vscode\/mcp\.json: MCP server "vsdemo" starts a local command/.test(mcpCmd.stdout));
+check("flags .cursor/mcp.json command", mcpCmd.stdout.includes(path.join(".cursor", "mcp.json") +
+  ': MCP server "demo" starts a local command'));
+check("flags .vscode/mcp.json command", mcpCmd.stdout.includes(path.join(".vscode", "mcp.json") +
+  ': MCP server "vsdemo" starts a local command'));
 check("flags root mcp.json command", /mcp\.json: MCP server "rootdemo" starts a local command/.test(mcpCmd.stdout));
 
 check("MCP text findings show commands but omit arguments", mcpCmd.stdout.includes("(node)") &&
