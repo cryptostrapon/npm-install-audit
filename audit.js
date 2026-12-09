@@ -464,7 +464,7 @@ function checkMise(file) {
       }
       continue;
     }
-    const kv = line.match(/^((?:"[^"]+"|[\w.-]+)(?:\.(?:"[^"]+"|[\w.-]+))*)\s*=\s*(.*)$/);
+    const kv = line.match(/^((?:"[^"]+"|[\w-]+)(?:\.(?:"[^"]+"|[\w-]+))*)\s*=\s*(.*)$/);
     if (!kv) continue;
     const key = kv[1].replace(/"/g, "");
     if (section === "" && (key === "hooks" || key.startsWith("hooks.")) && !flaggedHooks) {

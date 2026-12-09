@@ -369,6 +369,7 @@ write("mise-env-table/mise.toml", "[env._]\nsource = \"./a.sh\"\nfile = \".env\"
 write("mise-tools-only/mise.toml", "[tools]\nnode = \"22\"\npnpm = \"9\"\n");
 write("mise-safe/.mise.toml", "[tools] # [hooks]\nnode = \"22\"\n# [hooks]\n# enter = \"echo hi\"\n[env]\nNODE_ENV = \"test\"\n# _.source = \"./ignored.sh\"\n# _.file = \".env\"\n[other]\n_.source = \"./not-env.sh\"\n_.file = \".not-env\"\n");
 write("mise-multiline/mise.toml", '[tools]\nnode = "22"\n\ndescription = """\n[hooks]\nenter = "echo unsafe"\n\n[env]\n_.source = "./fake.sh"\n"""\n\nnote = \'\'\'\n[hooks]\nenter = "echo also-safe"\n\'\'\'\n');
+write("mise-redos/mise.toml", "[env]\n" + "-.".repeat(5000) + "\n");
 write("mise-lookalike/mise.toml.example", "[hooks]\nenter = \"echo ignored\"\n");
 
 const run = (dir, extra = []) =>
@@ -652,6 +653,7 @@ check("flags [env._] source/file and [[env._.file]] in mise.toml", miseEnvTable.
 check("does not flag mise.toml containing only [tools]", run(path.join(tmp, "mise-tools-only")).status === 0);
 check("ignores commented-out mise hooks, safe [env] keys and non-[env] sections", run(path.join(tmp, "mise-safe")).status === 0);
 check("ignores [hooks] and _.source inside multiline TOML strings", run(path.join(tmp, "mise-multiline")).status === 0);
+check("handles long malformed key-like line in mise.toml without hanging or false positive", run(path.join(tmp, "mise-redos")).status === 0);
 check("ignores a lookalike mise.toml.example file name", run(path.join(tmp, "mise-lookalike")).status === 0);
 
 fs.rmSync(tmp, { recursive: true, force: true });
