@@ -359,6 +359,11 @@ write("bun-registry/bunfig.toml", '[install]\nregistry = { url = "https://regist
 write("bun-safe/bunfig.toml", '# preload = ["./x.ts"]\n[install]\nregistry = "https://registry.npmjs.org"\nexact = true\n[run]\nsilent = true\n');
 write("bun-trusted/package.json", JSON.stringify({ name: "bun-trusted", trustedDependencies: ["evil-native", "node-sass"] }));
 write("bun-trusted-empty/package.json", JSON.stringify({ name: "bun-trusted-empty", trustedDependencies: [] }));
+write("pnpm-danger/pnpm-workspace.yaml", "packages:\n  - packages/*\ndangerouslyAllowAllBuilds: true\n");
+write("pnpm-allow-builds/pnpm-workspace.yaml", "packages:\n  - packages/*\nallowBuilds:\n  esbuild: true\n  '@evil/native': true\n  denied-pkg: false\n");
+write("pnpm-only-built-ws/pnpm-workspace.yaml", "onlyBuiltDependencies:\n  - sharp\n  - esbuild\n");
+write("pnpm-only-built-pkg/package.json", JSON.stringify({ name: "pnpm-only-built-pkg", pnpm: { onlyBuiltDependencies: ["sharp"] } }));
+write("pnpm-ws-clean/pnpm-workspace.yaml", "packages:\n  - packages/*\ndangerouslyAllowAllBuilds: false\nallowBuilds:\n  denied-only: false\n# dangerouslyAllowAllBuilds: true\n");
 
 // .envrc: direnv runs it as a shell script on entering the folder after `direnv allow`
 write("direnv/.envrc" , "export FOO=bar\n");
@@ -671,6 +676,16 @@ check("does not flag the npmjs registry or env var tokens in Bun config", !/envo
 check("ignores safe Bun config", run(path.join(tmp, "bun-safe")).status === 0);
 check("flags trustedDependencies for Bun", /trustedDependencies lets these packages run install scripts under Bun: evil-native, node-sass/.test(run(path.join(tmp, "bun-trusted")).stdout));
 check("ignores an empty trustedDependencies list", run(path.join(tmp, "bun-trusted-empty")).status === 0);
+
+const pnpmDanger = run(path.join(tmp, "pnpm-danger"));
+check("flags dangerouslyAllowAllBuilds: true in pnpm-workspace.yaml", pnpmDanger.status === 1 && /dangerouslyAllowAllBuilds: true lets every dependency/.test(pnpmDanger.stdout));
+const pnpmAllow = run(path.join(tmp, "pnpm-allow-builds"));
+check("flags allowBuilds true entries in pnpm-workspace.yaml without flagging false", pnpmAllow.status === 1 && /allowBuilds approves pnpm build scripts for: esbuild/.test(pnpmAllow.stdout) && /allowBuilds approves pnpm build scripts for: @evil\/native/.test(pnpmAllow.stdout) && !/denied-pkg/.test(pnpmAllow.stdout));
+const pnpmOnlyWs = run(path.join(tmp, "pnpm-only-built-ws"));
+check("flags onlyBuiltDependencies in pnpm-workspace.yaml", pnpmOnlyWs.status === 1 && /onlyBuiltDependencies lets these packages run build scripts under pnpm: sharp, esbuild/.test(pnpmOnlyWs.stdout));
+const pnpmOnlyPkg = run(path.join(tmp, "pnpm-only-built-pkg"));
+check("flags pnpm.onlyBuiltDependencies in package.json", pnpmOnlyPkg.status === 1 && /pnpm\.onlyBuiltDependencies lets these packages run build scripts under pnpm: sharp/.test(pnpmOnlyPkg.stdout));
+check("ignores clean pnpm-workspace.yaml", run(path.join(tmp, "pnpm-ws-clean")).status === 0);
 
 // .envrc (direnv)
 const direnv = run(path.join(tmp, "direnv"));
