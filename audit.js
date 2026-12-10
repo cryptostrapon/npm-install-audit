@@ -113,6 +113,10 @@ function checkPackage(file) {
     flag(file, "trustedDependencies lets these packages run install scripts under Bun: " + pkg.trustedDependencies.slice(0, 10).join(", "));
   }
 
+  if (pkg.pnpm && typeof pkg.pnpm === "object" && Array.isArray(pkg.pnpm.onlyBuiltDependencies) && pkg.pnpm.onlyBuiltDependencies.length) {
+    flag(file, "pnpm.onlyBuiltDependencies lets these packages run build scripts under pnpm: " + pkg.pnpm.onlyBuiltDependencies.slice(0, 10).join(", "));
+  }
+
   if (typeof pkg.packageManager === "string" && /https?:\/\/|file:/i.test(pkg.packageManager)) {
     flag(file, "packageManager points Corepack at a URL or file (Corepack runs it when COREPACK_ENABLE_UNSAFE_CUSTOM_URLS=1): " + pkg.packageManager.replace(/\/\/[^@\/]*@/, "//"));
   }
@@ -351,6 +355,71 @@ function checkRegistryConfig(file) {
     if (!OFFICIAL_REGISTRY.test(url)) {
       flag(file, (scope ? scope + " packages install" : "installs come") + " from another registry: " + url);
     }
+  }
+}
+
+function checkPnpmWorkspace(file) {
+  let text = "";
+  try { text = readSmall(file, 2e5) ?? ""; } catch { return; }
+  let section = "";
+  const onlyBuilt = [];
+  const unquote = (s) => {
+    const m = s.match(/^(['"])(.*)\1$/);
+    return m ? m[2] : s;
+  };
+  for (const raw of text.split(/\r\n|\r|\n/)) {
+    const indent = raw.match(/^\s*/)[0].length;
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const noComment = line.replace(/\s+#.*$/, "").trim();
+    if (indent === 0) {
+      section = "";
+      if (/^dangerouslyAllowAllBuilds\s*:\s*true$/i.test(noComment)) {
+        flag(file, "dangerouslyAllowAllBuilds: true lets every dependency's preinstall, install and postinstall run without approval under pnpm");
+        continue;
+      }
+      const sec = noComment.match(/^(allowBuilds|onlyBuiltDependencies)\s*:\s*(.*)$/);
+      if (sec) {
+        const key = sec[1];
+        const rest = sec[2].trim();
+        if (!rest) {
+          section = key;
+        } else if (key === "onlyBuiltDependencies") {
+          const arr = rest.match(/^\[(.*)\]$/);
+          if (arr) {
+            for (const item of arr[1].split(",")) {
+              const name = unquote(item.trim());
+              if (name) onlyBuilt.push(name);
+            }
+          }
+        } else if (key === "allowBuilds") {
+          const obj = rest.match(/^\{(.*)\}$/);
+          if (obj) {
+            for (const pair of obj[1].split(",")) {
+              const kv = pair.trim().match(/^(['"]?)(.+?)\1\s*:\s*(true|false)$/i);
+              if (kv && kv[3].toLowerCase() === "true") {
+                flag(file, "allowBuilds approves pnpm build scripts for: " + kv[2].trim());
+              }
+            }
+          }
+        }
+      }
+      continue;
+    }
+    if (section === "allowBuilds") {
+      const entry = noComment.match(/^(['"]?)(.+?)\1\s*:\s*(true|false)$/i);
+      if (entry && entry[3].toLowerCase() === "true") {
+        flag(file, "allowBuilds approves pnpm build scripts for: " + entry[2].trim());
+      }
+    } else if (section === "onlyBuiltDependencies") {
+      const item = noComment.match(/^-\s+(['"]?)(.+?)\1$/);
+      if (item && item[2].trim()) {
+        onlyBuilt.push(item[2].trim());
+      }
+    }
+  }
+  if (onlyBuilt.length) {
+    flag(file, "onlyBuiltDependencies lets these packages run build scripts under pnpm: " + onlyBuilt.slice(0, 10).join(", "));
   }
 }
 
@@ -603,6 +672,7 @@ function walk(dir, depth) {
     if (e.name === ".npmrc" || e.name === ".yarnrc" || e.name === ".yarnrc.yml") { checkRegistryConfig(p); continue; }
     if (e.name === ".envrc") flag(p, "shell script that direnv runs when you enter the folder (after direnv allow)");
     if (e.name === ".pnpmfile.cjs") flag(p, "pnpm hook file runs automatically during pnpm install");
+    if (e.name === "pnpm-workspace.yaml") { checkPnpmWorkspace(p); continue; }
     if (e.name === ".npm-extension.mjs" || e.name === ".npm-extension.cjs") {
       flag(p, "npm 12 extension file: npm loads it as code when you install, pack or publish here, and npm pack still runs it with --ignore-scripts on npm 12.2.3 (npm/cli#10304)");
     }
