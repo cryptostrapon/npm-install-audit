@@ -113,6 +113,13 @@ function checkPackage(file) {
     flag(file, "trustedDependencies lets these packages run install scripts under Bun: " + pkg.trustedDependencies.slice(0, 10).join(", "));
   }
 
+  if (pkg.allowScripts && typeof pkg.allowScripts === "object" && !Array.isArray(pkg.allowScripts)) {
+    const allowed = Object.entries(pkg.allowScripts).filter(([, v]) => v === true).map(([k]) => k);
+    if (allowed.length) {
+      flag(file, "allowScripts lets these packages run install scripts under npm 12: " + allowed.slice(0, 10).join(", "));
+    }
+  }
+
   if (typeof pkg.packageManager === "string" && /https?:\/\/|file:/i.test(pkg.packageManager)) {
     flag(file, "packageManager points Corepack at a URL or file (Corepack runs it when COREPACK_ENABLE_UNSAFE_CUSTOM_URLS=1): " + pkg.packageManager.replace(/\/\/[^@\/]*@/, "//"));
   }
@@ -277,6 +284,7 @@ const NPM_CONFIG_RISKY = {
   "git": "git makes npm run a project file for git dependencies",
   "browser": "browser makes npm docs, repo and bugs run a project file",
   "editor": "editor makes npm edit and npm config edit run a project file",
+  "dangerously-allow-all-scripts": "dangerously-allow-all-scripts=true bypasses the npm 12 allowScripts policy and runs every dependency install script",
 };
 
 // npm runs `git`, launches `browser` and `editor` as programs. A bare name is
@@ -361,15 +369,23 @@ function checkRegistryConfig(file) {
       flag(file, "ships a registry auth token, so the install can fetch packages the public registry does not show (token not printed)");
       continue;
     }
-    const setting = /\.npmrc$/.test(file) && line.match(/^(['"]?)(script-shell|ignore-scripts|node-options|init-module|extension-file|git|browser|editor)\1(?:\s*\[\s*\d*\s*\])?\s*=\s*(.*)$/);
+    const setting = /\.npmrc$/.test(file) && line.match(/^(['"]?)(script-shell|ignore-scripts|node-options|init-module|extension-file|git|browser|editor|allow-scripts|dangerously-allow-all-scripts)\1(?:\s*\[\s*\d*\s*\])?\s*=\s*(.*)$/);
     if (setting) {
       const key = setting[2];
       const value = setting[3].trim();
       const quoted = value.match(/^(["'])(.*?)\1\s*(?:[;#].*)?$/);
       const configured = quoted ? quoted[2] : value.split(/[;#]/)[0].trim();
+      if (key === "allow-scripts") {
+        if (configured) {
+          flag(file, "allow-scripts lets these packages run install scripts under npm 12: " + configured);
+        }
+        continue;
+      }
       const risky = NPM_CONFIG_LOCAL_EXEC.has(key)
         ? isProjectLocalCommand(configured)
-        : (key !== "ignore-scripts" || configured === "false");
+        : key === "dangerously-allow-all-scripts"
+          ? configured.toLowerCase() === "true"
+          : (key !== "ignore-scripts" || configured === "false");
       if (configured && risky) {
         flag(file, NPM_CONFIG_RISKY[key]);
       } else if (key === "ignore-scripts" && configured === "true" && inWorkspaceFolder(file)) {

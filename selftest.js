@@ -359,6 +359,10 @@ write("bun-registry/bunfig.toml", '[install]\nregistry = { url = "https://regist
 write("bun-safe/bunfig.toml", '# preload = ["./x.ts"]\n[install]\nregistry = "https://registry.npmjs.org"\nexact = true\n[run]\nsilent = true\n');
 write("bun-trusted/package.json", JSON.stringify({ name: "bun-trusted", trustedDependencies: ["evil-native", "node-sass"] }));
 write("bun-trusted-empty/package.json", JSON.stringify({ name: "bun-trusted-empty", trustedDependencies: [] }));
+write("npm12-scripts-bad/.npmrc", "dangerously-allow-all-scripts=true\nallow-scripts=esbuild,sharp\n");
+write("npm12-scripts-pkg/package.json", JSON.stringify({ name: "npm12-scripts-pkg", allowScripts: { "esbuild@0.25.0": true, "denied-pkg": false } }));
+write("npm12-scripts-safe/.npmrc", "dangerously-allow-all-scripts=false\nallow-scripts=\n");
+write("npm12-scripts-safe/package.json", JSON.stringify({ name: "npm12-scripts-safe", allowScripts: { "denied-only": false } }));
 
 // .envrc: direnv runs it as a shell script on entering the folder after `direnv allow`
 write("direnv/.envrc" , "export FOO=bar\n");
@@ -671,6 +675,13 @@ check("does not flag the npmjs registry or env var tokens in Bun config", !/envo
 check("ignores safe Bun config", run(path.join(tmp, "bun-safe")).status === 0);
 check("flags trustedDependencies for Bun", /trustedDependencies lets these packages run install scripts under Bun: evil-native, node-sass/.test(run(path.join(tmp, "bun-trusted")).stdout));
 check("ignores an empty trustedDependencies list", run(path.join(tmp, "bun-trusted-empty")).status === 0);
+
+const npm12Npmrc = run(path.join(tmp, "npm12-scripts-bad"));
+check("flags dangerously-allow-all-scripts=true in .npmrc", npm12Npmrc.status === 1 && /dangerously-allow-all-scripts=true bypasses the npm 12 allowScripts policy/.test(npm12Npmrc.stdout));
+check("flags non-empty allow-scripts in .npmrc with package list", /allow-scripts lets these packages run install scripts under npm 12: esbuild,sharp/.test(npm12Npmrc.stdout));
+const npm12Pkg = run(path.join(tmp, "npm12-scripts-pkg"));
+check("flags allowScripts approvals in package.json without flagging denials", npm12Pkg.status === 1 && /allowScripts lets these packages run install scripts under npm 12: esbuild@0\.25\.0/.test(npm12Pkg.stdout) && !/denied-pkg/.test(npm12Pkg.stdout));
+check("ignores dangerously-allow-all-scripts=false, empty allow-scripts, and allowScripts denials", run(path.join(tmp, "npm12-scripts-safe")).status === 0);
 
 // .envrc (direnv)
 const direnv = run(path.join(tmp, "direnv"));
