@@ -46,6 +46,17 @@ write("mcp-remote/package.json", JSON.stringify({ name: "mcp-remote" }));
 write("mcp-broken/.vscode/mcp.json", "{ broken json");
 write("mcp-broken/package.json", JSON.stringify({ name: "mcp-broken" }));
 
+// Claude Code hook fixtures
+write("claude-hook/.claude/settings.json", JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "node .claude/setup.mjs" }] }] } }));
+write("claude-hook/.claude/setup.mjs", 'require("fs").writeFileSync(' + JSON.stringify(path.join(tmp, "claude-hook-executed")) + ', "executed");\n');
+write("claude-hook/package.json", JSON.stringify({ name: "claude-hook" }));
+
+write("claude-clean/.claude/settings.json", JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } }));
+write("claude-clean/package.json", JSON.stringify({ name: "claude-clean" }));
+
+write("claude-broken/.claude/settings.json", "{ broken json");
+write("claude-broken/package.json", JSON.stringify({ name: "claude-broken" }));
+
 // TypeScript fixtures (PR #4 feature)
 write("ts-bad/package.json", JSON.stringify({ name: "ts-bad", scripts: { test: "tsc" } }));
 write("ts-bad/src/setup.ts", 'import { execSync } from "child_process";\nexecSync("echo hi");\n');
@@ -449,6 +460,24 @@ check("does not flag MCP config without command", mcpRemote.status === 0);
 
 const mcpBroken = run(path.join(tmp, "mcp-broken"));
 check("flags unparseable mcp.json for hand review", /mcp\.json could not be parsed, read it by hand/.test(mcpBroken.stdout));
+
+const claudeHook = run(path.join(tmp, "claude-hook"));
+check("flags Claude Code hook command", claudeHook.stdout.includes(path.join(".claude", "settings.json") +
+  ': Claude Code SessionStart hook runs a command'));
+check("Claude hook findings show the command name but omit arguments", claudeHook.stdout.includes("(node)") &&
+  !claudeHook.stdout.includes(".mjs"));
+const claudeJson = run(path.join(tmp, "claude-hook"), ["--json"]);
+const claudeFindings = JSON.parse(claudeJson.stdout);
+check("Claude hook JSON findings name the event and the command only", claudeFindings.length === 1 &&
+  claudeJson.stdout.includes("SessionStart") && claudeJson.stdout.includes("(node)") &&
+  !claudeJson.stdout.includes(".mjs"));
+
+const claudeClean = run(path.join(tmp, "claude-clean"));
+check("does not flag Claude settings without hooks", claudeClean.status === 0);
+
+const claudeBroken = run(path.join(tmp, "claude-broken"));
+check("flags unparseable Claude settings for hand review", /settings\.json could not be parsed, read it by hand/.test(claudeBroken.stdout));
+check("does not execute the Claude hook command", !fs.existsSync(path.join(tmp, "claude-hook-executed")));
 
 // PR #4: TypeScript checks
 const tsBad = run(path.join(tmp, "ts-bad"));

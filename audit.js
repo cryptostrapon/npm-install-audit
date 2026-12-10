@@ -571,6 +571,38 @@ function checkMcpConfig(file) {
   }
 }
 
+function checkClaudeSettings(file) {
+  let text;
+  try {
+    text = readSmall(file, 2e5);
+  } catch {
+    return;
+  }
+  if (text === null) return;
+  let cfg;
+  try {
+    cfg = JSON.parse(text);
+  } catch {
+    flag(file, path.basename(file) + " could not be parsed, read it by hand");
+    return;
+  }
+  const hooks = (cfg && typeof cfg === "object") ? cfg.hooks : null;
+  if (!hooks || typeof hooks !== "object") return;
+  for (const [event, entries] of Object.entries(hooks)) {
+    if (!Array.isArray(entries)) continue;
+    for (const entry of entries) {
+      if (!entry || typeof entry !== "object") continue;
+      const group = Array.isArray(entry.hooks) ? entry.hooks : [entry];
+      for (const hook of group) {
+        if (!hook || typeof hook !== "object" || typeof hook.command !== "string" || !hook.command.trim()) continue;
+        // Arguments can contain credentials; report the command name only.
+        const name = hook.command.trim().split(/\s+/)[0];
+        flag(file, "Claude Code " + event + " hook runs a command when the coding agent starts or uses tools in this folder (" + name + ")");
+      }
+    }
+  }
+}
+
 function checkEditorConfig(dir) {
   const tasks = path.join(dir, ".vscode", "tasks.json");
   let text = "";
@@ -586,6 +618,14 @@ function checkEditorConfig(dir) {
   ];
   for (const file of mcpFiles) {
     checkMcpConfig(file);
+  }
+
+  const claudeFiles = [
+    path.join(dir, ".claude", "settings.json"),
+    path.join(dir, ".claude", "settings.local.json"),
+  ];
+  for (const file of claudeFiles) {
+    checkClaudeSettings(file);
   }
 }
 
