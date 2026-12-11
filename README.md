@@ -6,6 +6,8 @@
 
 A small Node script to run **before** `npm install` on a repo you did not write: a take-home test from a recruiter, a "quick look" project from a stranger, an unknown clone.
 
+If it saves you from a bad repo, a star on GitHub helps other people find it.
+
 It reads the project without running it and flags the places where code can run on your machine before you have read it:
 
 - **install hooks** in `package.json` (`preinstall`, `install`, `postinstall`, `prepare`) and dependencies that bypass the npm registry (git, tarball, `file:`, also inside `overrides`, `resolutions` and lockfile `resolved` URLs);
