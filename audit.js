@@ -658,6 +658,9 @@ checkGit(root);
 checkEditorConfig(root);
 walk(root, 0);
 
+// Shown once at the end of the human-readable report, never in --json output or in CI logs.
+const STAR_LINE = "If this helped, a star helps others find it: https://github.com/cryptostrapon/npm-install-audit";
+
 if (jsonMode) {
   process.stdout.write(JSON.stringify(findingsList, null, 2) + "\n");
   process.exit(findingsList.length ? 1 : 0);
@@ -666,7 +669,9 @@ if (jsonMode) {
   if (findings) {
     console.log("\n" + findings + " finding(s). Read them before you run npm install or any git command.");
     console.log("Tip: git -c core.hooksPath=/dev/null <command> runs git without repo hooks.");
+    if (!process.env.CI) console.log(STAR_LINE);
     process.exit(1);
   }
   console.log("No obvious install hooks or risky patterns found. Still read the code.");
+  if (!process.env.CI) console.log(STAR_LINE);
 }
