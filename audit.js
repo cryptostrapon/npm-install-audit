@@ -293,6 +293,57 @@ function isProjectLocalCommand(command) {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
+// pnpm blocks dependency build scripts unless the project approves them, and a
+// take-home repo can ship that approval itself in pnpm-workspace.yaml (pnpm 10):
+// dangerouslyAllowAllBuilds turns the block off for every dependency, and each
+// allowBuilds entry set to true approves one package's scripts.
+function checkPnpmWorkspace(file) {
+  let text = "";
+  try { text = readSmall(file, 2e5) ?? ""; } catch { return; }
+  const scalar = (value) => {
+    const quoted = value.trim().match(/^(["'])(.*?)\1\s*(?:#.*)?$/);
+    return (quoted ? quoted[2] : value.trim().split(/\s+#/)[0]).trim();
+  };
+  const approve = (name, where) => {
+    const clean = name.trim().replace(/^["']|["']$/g, "");
+    if (clean) flag(file, "allowBuilds approves install scripts for " + clean + where);
+  };
+  let inAllow = false;
+  for (const raw of text.split(/\r\n|\r|\n/)) {
+    const line = raw.replace(/\s+#.*$/, "").trim();
+    if (!line || line.startsWith("#")) continue;
+    const keyed = line.match(/^(["']?)([^"':]+)\1\s*:\s*(.*)$/);
+    if (keyed) {
+      const key = keyed[2].trim();
+      const value = keyed[3].trim();
+      if (key === "dangerouslyAllowAllBuilds") {
+        inAllow = false;
+        if (scalar(value).toLowerCase() === "true") {
+          flag(file, "dangerouslyAllowAllBuilds: true lets every dependency run its install scripts without approval");
+        }
+        continue;
+      }
+      if (key === "allowBuilds") {
+        inAllow = value === "" || value.startsWith("{");
+        for (const m of value.matchAll(/([^"',{}]+?)\s*:\s*(true|false)\b/g)) {
+          if (m[2] === "true") approve(m[1], "");
+        }
+        continue;
+      }
+      if (inAllow) {
+        if (value === "true") approve(key, "");
+        continue;
+      }
+      inAllow = false;
+      continue;
+    }
+    if (inAllow) {
+      const seq = line.match(/^-\s*(.+)$/);
+      if (seq) approve(seq[1], "");
+    }
+  }
+}
+
 function checkRegistryConfig(file) {
   let text = "";
   try { text = readSmall(file, 2e5) ?? ""; } catch { return; }
@@ -645,6 +696,7 @@ function walk(dir, depth) {
     if (e.name === "lefthook.yml" || e.name === ".lefthook.yml") checkLefthook(p);
     if (e.name === ".devcontainer.json" || (e.name === "devcontainer.json" && path.relative(root, p).split(path.sep).includes(".devcontainer"))) checkDevcontainer(p);
     if (e.name === "bunfig.toml") checkBunfig(p);
+    if (e.name === "pnpm-workspace.yaml" || e.name === "pnpm-workspace.yml") checkPnpmWorkspace(p);
     if (e.name === "mise.toml" || e.name === ".mise.toml") checkMise(p);
     if (SOURCE_EXT.test(e.name)) {
       let size = 0;

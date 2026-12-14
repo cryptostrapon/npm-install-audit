@@ -360,6 +360,15 @@ write("bun-safe/bunfig.toml", '# preload = ["./x.ts"]\n[install]\nregistry = "ht
 write("bun-trusted/package.json", JSON.stringify({ name: "bun-trusted", trustedDependencies: ["evil-native", "node-sass"] }));
 write("bun-trusted-empty/package.json", JSON.stringify({ name: "bun-trusted-empty", trustedDependencies: [] }));
 
+// pnpm-workspace.yaml: pnpm 10 blocks build scripts unless the project approves them,
+// and the project can ship the approval itself.
+write("pnpm-builds/pnpm-workspace.yaml", 'packages: ["apps/*"]\ndangerouslyAllowAllBuilds: true\n');
+write("pnpm-allow/pnpm-workspace.yaml", 'packages: ["apps/*"]\nallowBuilds:\n  esbuild: true\n  sharp: true\n  node-sass: false # denied\n');
+write("pnpm-allow-flow/pnpm-workspace.yaml", 'allowBuilds: { esbuild: true, sharp: false }\n');
+write("pnpm-safe/pnpm-workspace.yaml", 'packages: ["apps/*"]\nallowBuilds:\n  esbuild: false\n# dangerouslyAllowAllBuilds: true\n');
+write("pnpm-comment/pnpm-workspace.yaml", 'allowBuilds: [] # nothing approved\ndangerouslyAllowAllBuilds: false\n');
+write("pnpm-workspace-yml/pnpm-workspace.yml", 'allowBuilds:\n  - esbuild\n');
+
 // .envrc: direnv runs it as a shell script on entering the folder after `direnv allow`
 write("direnv/.envrc" , "export FOO=bar\n");
 write("direnv-lookalike/envrc" ,"export FOO=bar\n");
@@ -671,6 +680,20 @@ check("does not flag the npmjs registry or env var tokens in Bun config", !/envo
 check("ignores safe Bun config", run(path.join(tmp, "bun-safe")).status === 0);
 check("flags trustedDependencies for Bun", /trustedDependencies lets these packages run install scripts under Bun: evil-native, node-sass/.test(run(path.join(tmp, "bun-trusted")).stdout));
 check("ignores an empty trustedDependencies list", run(path.join(tmp, "bun-trusted-empty")).status === 0);
+
+const pnpmBuilds = run(path.join(tmp, "pnpm-builds"));
+check("flags dangerouslyAllowAllBuilds", pnpmBuilds.status === 1 && /dangerouslyAllowAllBuilds: true lets every dependency run its install scripts/.test(pnpmBuilds.stdout));
+const pnpmAllow = run(path.join(tmp, "pnpm-allow"));
+check("flags each approved allowBuilds entry, and only the true ones", pnpmAllow.status === 1
+  && /allowBuilds approves install scripts for esbuild/.test(pnpmAllow.stdout)
+  && /allowBuilds approves install scripts for sharp/.test(pnpmAllow.stdout)
+  && !/node-sass/.test(pnpmAllow.stdout));
+const pnpmFlow = run(path.join(tmp, "pnpm-allow-flow"));
+check("reads a flow allowBuilds mapping", pnpmFlow.status === 1 && /esbuild/.test(pnpmFlow.stdout) && !/sharp/.test(pnpmFlow.stdout));
+check("ignores a denied allowBuilds", run(path.join(tmp, "pnpm-safe")).status === 0);
+check("ignores commented out pnpm approvals", run(path.join(tmp, "pnpm-comment")).status === 0);
+const pnpmSeq = run(path.join(tmp, "pnpm-workspace-yml"));
+check("flags a sequence allowBuilds entry and reads .yml too", pnpmSeq.status === 1 && /esbuild/.test(pnpmSeq.stdout));
 
 // .envrc (direnv)
 const direnv = run(path.join(tmp, "direnv"));

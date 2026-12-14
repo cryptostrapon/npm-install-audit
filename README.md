@@ -11,7 +11,7 @@ If it saves you from a bad repo, a star on GitHub helps other people find it.
 It reads the project without running it and flags the places where code can run on your machine before you have read it:
 
 - **install hooks** in `package.json` (`preinstall`, `install`, `postinstall`, `prepare`) and dependencies that bypass the npm registry (git, tarball, `file:`, also inside `overrides`, `resolutions` and lockfile `resolved` URLs);
-- **package manager config** that changes what runs: `.npmrc`, `.yarnrc` / `.yarnrc.yml`, `.pnpmfile.cjs`, `bunfig.toml`, Corepack `packageManager` URLs, registry tokens and custom registries;
+- **package manager config** that changes what runs: `.npmrc`, `.yarnrc` / `.yarnrc.yml`, `pnpm-workspace.yaml`, `.pnpmfile.cjs`, `bunfig.toml`, Corepack `packageManager` URLs, registry tokens and custom registries;
 - **code that runs without npm install:** `.git/hooks`, risky `.git/config`, VS Code folder-open tasks, dev container commands, `.envrc`, mise hooks, MCP server commands in editor config;
 - **git hook managers** that persist hooks across git operations once installed: `.husky/` hooks, `lefthook.yml` / `.lefthook.yml`, and `simple-git-hooks` in `package.json`;
 - **suspicious patterns** in `.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx` and `.sh` files that fake interview repos and malicious packages tend to use.
@@ -159,6 +159,7 @@ The step fails when anything is flagged and sets the `findings` output to the nu
 - `ignore-scripts=true` in a `.npmrc` inside a workspace folder, which npm ignores in workspaces
 - npm 12 extension files (`.npm-extension.cjs`, `.npm-extension.mjs`), which npm loads as code; `npm pack` still runs them with `--ignore-scripts` on npm 12.2.3 ([npm/cli#10304](https://github.com/npm/cli/issues/10304))
 - dev container lifecycle commands in `.devcontainer/devcontainer.json` or `.devcontainer.json`: `initializeCommand` runs on your own machine, the others run when the container is created or started
+- pnpm build-script approvals a project ships itself: `dangerouslyAllowAllBuilds: true` and every `allowBuilds` entry set to `true` in `pnpm-workspace.yaml`
 - Bun settings that run code or change where packages come from: `preload` and `test.preload` in `bunfig.toml`, `[install]` and `[install.scopes]` registries and credentials, and `trustedDependencies` in `package.json`
 - very long encoded strings
 - active git hooks in `.git/hooks` (anything that is not a `.sample` file), and hooks that download and run code
