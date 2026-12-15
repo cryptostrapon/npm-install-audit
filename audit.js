@@ -343,7 +343,7 @@ function checkRegistryConfig(file) {
       if (item) {
         const entry = item[1].replace(/\s+#.*$/, "").replace(/^["']|["']$/g, "").trim();
         if (entry) {
-          flag(file, "approvedGitRepositories allows git dependencies to run prepack on install (even when scripts are turned off): " + entry);
+          flag(file, "approvedGitRepositories allows git dependencies to run prepack on install (even when scripts are turned off): " + entry.replace(/\/\/[^/@\s]+@/g, "//***@"));
         }
         continue;
       }
@@ -355,7 +355,7 @@ function checkRegistryConfig(file) {
       if (!val) {
         inApprovedGitRepos = true;
       } else if (!/^(\[\s*\]|null|~)$/i.test(val)) {
-        flag(file, "approvedGitRepositories allows git dependencies to run prepack on install (even when scripts are turned off): " + val);
+        flag(file, "approvedGitRepositories allows git dependencies to run prepack on install (even when scripts are turned off): " + val.replace(/\/\/[^/@\s]+@/g, "//***@"));
       }
       continue;
     }

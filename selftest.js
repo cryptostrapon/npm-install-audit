@@ -710,10 +710,14 @@ check("ignores a lookalike mise.toml.example file name", run(path.join(tmp, "mis
 
 // allow-git (.npmrc) and approvedGitRepositories (.yarnrc.yml)
 write("gitdep-cfg-bad/.npmrc", "allow-git=all\n");
-write("gitdep-cfg-bad/.yarnrc.yml", "approvedGitRepositories:\n  - \"https://github.com/example/repo\"\n");
+write("gitdep-cfg-bad/.yarnrc.yml", "approvedGitRepositories:\n  - \"https://user:secret-tok@github.com/example/repo\"\n");
 const gitCfgBad = run(path.join(tmp, "gitdep-cfg-bad"));
 check("flags allow-git in .npmrc", gitCfgBad.status === 1 && /allow-git permits git dependencies/.test(gitCfgBad.stdout));
-check("flags approvedGitRepositories in .yarnrc.yml", /approvedGitRepositories allows git dependencies/.test(gitCfgBad.stdout));
+check("flags approvedGitRepositories in .yarnrc.yml and masks URL credentials", /approvedGitRepositories allows git dependencies/.test(gitCfgBad.stdout) && /https:\/\/\*\*\*@github\.com\/example\/repo/.test(gitCfgBad.stdout) && !/secret-tok/.test(gitCfgBad.stdout));
+
+write("gitdep-cfg-inline/.yarnrc.yml", "approvedGitRepositories: [\"https://github.com/a/b\"]\n");
+const gitCfgInline = run(path.join(tmp, "gitdep-cfg-inline"));
+check("flags inline approvedGitRepositories in .yarnrc.yml", gitCfgInline.status === 1 && /approvedGitRepositories allows git dependencies.*github\.com\/a\/b/.test(gitCfgInline.stdout));
 
 write("gitdep-cfg-clean/.npmrc", "allow-git=none\n");
 write("gitdep-cfg-clean/.yarnrc.yml", "approvedGitRepositories: []\n");
