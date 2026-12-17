@@ -34,6 +34,19 @@ write("gitcfg/package.json", JSON.stringify({ name: "gitcfg" }));
 write("vscodepad/.vscode/tasks.json", JSON.stringify({ tasks: [{ runOptions: { runOn: "folderOpen" } }] }));
 write("vscodepad/package.json", JSON.stringify({ name: "vscodepad" }));
 
+// Editor exclude fixtures: settings.json can hide checked config from review.
+// JSONC comments and a trailing comma are normal in VS Code settings.
+write("vscode-exclude/.vscode/settings.json",
+  '{\n  // tidy workspace\n  "files.exclude": { "**/.vscode": true, "**/.npmrc": true, "**/node_modules": true, },\n' +
+  '  "search.exclude": { "**/.husky/**": true }\n}\n');
+write("vscode-exclude/package.json", JSON.stringify({ name: "vscode-exclude" }));
+
+write("vscode-exclude-clean/.vscode/settings.json", JSON.stringify({
+  "files.exclude": { "**/node_modules": true, "**/dist": true, "**/.vscode": false },
+  "search.exclude": { "**/coverage": true },
+}));
+write("vscode-exclude-clean/package.json", JSON.stringify({ name: "vscode-exclude-clean" }));
+
 // MCP config fixtures
 write("mcp-cmd/.cursor/mcp.json", JSON.stringify({ mcpServers: { demo: { command: "node", args: ["server.js"] } } }));
 write("mcp-cmd/.vscode/mcp.json", JSON.stringify({ servers: { vsdemo: { command: "npx", args: ["-y", "example-mcp"] } } }));
@@ -444,6 +457,21 @@ check("flags fsmonitor in git config", /fsmonitor runs a program/.test(gc.stdout
 
 const vc = run(path.join(tmp, "vscodepad"));
 check("flags VS Code folderOpen task", /VS Code task runs when the folder is opened/.test(vc.stdout));
+
+const vcExclude = run(path.join(tmp, "vscode-exclude"));
+check("flags files.exclude hiding .vscode", vcExclude.stdout.includes(
+  'files.exclude pattern "**/.vscode" hides .vscode from the Explorer'));
+check("flags files.exclude hiding .npmrc", vcExclude.stdout.includes(
+  'files.exclude pattern "**/.npmrc" hides .npmrc from the Explorer'));
+check("flags search.exclude hiding .husky", vcExclude.stdout.includes(
+  'search.exclude pattern "**/.husky/**" hides .husky from editor search'));
+check("does not flag files.exclude for node_modules",
+  !vcExclude.stdout.includes("node_modules"));
+const vcExcludeJson = run(path.join(tmp, "vscode-exclude"), ["--json"]);
+check("editor exclude findings work in --json output",
+  JSON.parse(vcExcludeJson.stdout).length === 3);
+const vcExcludeClean = run(path.join(tmp, "vscode-exclude-clean"));
+check("does not flag harmless or disabled editor excludes", vcExcludeClean.status === 0);
 
 const mcpCmd = run(path.join(tmp, "mcp-cmd"));
 check("flags .cursor/mcp.json command", mcpCmd.stdout.includes(path.join(".cursor", "mcp.json") +

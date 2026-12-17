@@ -636,7 +636,58 @@ function checkClaudeSettings(file) {
   }
 }
 
+// Paths this tool already checks. An editor exclude pattern that mentions
+// one of them can hide exactly the config a manual review needs to see.
+const EDITOR_EXCLUDE_WATCHED = [
+  ".vscode", ".claude", ".cursor", ".husky", ".githooks", ".npmrc",
+  ".yarnrc", ".yarnrc.yml", ".pnpmfile.cjs", ".envrc", "package.json",
+];
+
+function checkEditorExcludes(dir) {
+  const file = path.join(dir, ".vscode", "settings.json");
+  let text;
+  try {
+    text = readSmall(file, 2e5);
+  } catch {
+    return;
+  }
+  if (text === null) return;
+  let cfg;
+  try {
+    // VS Code settings are JSONC: allow comments and trailing commas.
+    const stripped = text
+      .replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m) => (m.startsWith('"') ? m : ""))
+      .replace(/,(\s*[}\]])/g, "$1");
+    cfg = JSON.parse(stripped);
+  } catch {
+    flag(file, "settings.json could not be parsed, read it by hand");
+    return;
+  }
+  if (!cfg || typeof cfg !== "object") return;
+  for (const key of ["files.exclude", "search.exclude"]) {
+    const patterns = cfg[key];
+    if (!patterns || typeof patterns !== "object") continue;
+    for (const [pattern, enabled] of Object.entries(patterns)) {
+      if (enabled !== true) continue;
+      const normalized = pattern.replace(/\\/g, "/");
+      const watched = EDITOR_EXCLUDE_WATCHED.find((name) => {
+        const at = normalized.indexOf(name);
+        if (at === -1) return false;
+        const before = at === 0 ? "" : normalized[at - 1];
+        const after = normalized[at + name.length] || "";
+        return (before === "" || before === "/" || before === "*") &&
+          (after === "" || after === "/" || after === "*");
+      });
+      if (!watched) continue;
+      const where = key === "files.exclude" ? "the Explorer" : "editor search";
+      flag(file, key + ' pattern "' + pattern + '" hides ' + watched + " from " + where +
+        ", review the hidden config by hand");
+    }
+  }
+}
+
 function checkEditorConfig(dir) {
+  checkEditorExcludes(dir);
   const tasks = path.join(dir, ".vscode", "tasks.json");
   let text = "";
   try {
