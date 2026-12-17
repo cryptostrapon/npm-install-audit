@@ -34,6 +34,13 @@ runs:
         code=$?
         count=$(node "$GITHUB_ACTION_PATH/audit.js" --json "$NIA_PATH" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log(Array.isArray(j)?j.length:0)}catch{console.log(0)}})')
         echo "findings=$count" >> "$GITHUB_OUTPUT"
+        if [ "$code" -ne 2 ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          {
+            printf '### npm-install-audit\n\n'
+            printf '%s finding(s) in %s.\n\n' "$count" "$NIA_PATH"
+            printf 'If this check helped, a star helps others find it: https://github.com/cryptostrapon/npm-install-audit\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
         if [ "$code" -eq 2 ]; then exit 2; fi
         if [ "$code" -eq 1 ] && [ "$NIA_FAIL" = "true" ]; then
           echo "::error::npm-install-audit flagged $count finding(s). Read them before you run npm install."
