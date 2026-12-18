@@ -884,5 +884,15 @@ write("gitdep-cfg-clean/.npmrc", "allow-git=none\n");
 write("gitdep-cfg-clean/.yarnrc.yml", "approvedGitRepositories: []\n");
 check("ignores allow-git=none and empty approvedGitRepositories", run(path.join(tmp, "gitdep-cfg-clean")).status === 0);
 
+// --json --summary opt-in wrapper
+const sumClean = run(path.join(tmp, "clean"), ["--json", "--summary"]);
+const sumCleanObj = JSON.parse(sumClean.stdout);
+check("--json --summary on clean project exits 0 with count 0 and version", sumClean.status === 0 && Array.isArray(sumCleanObj.findings) && sumCleanObj.findings.length === 0 && sumCleanObj.count === 0 && typeof sumCleanObj.version === "string" && sumCleanObj.version.length > 0);
+const sumBad = run(path.join(tmp, "bad"), ["--json", "--summary"]);
+const sumBadObj = JSON.parse(sumBad.stdout);
+check("--json --summary on bad project exits 1 with matching count", sumBad.status === 1 && Array.isArray(sumBadObj.findings) && sumBadObj.findings.length > 0 && sumBadObj.count === sumBadObj.findings.length && sumBadObj.version === sumCleanObj.version);
+const plainJsonBad = JSON.parse(run(path.join(tmp, "bad"), ["--json"]).stdout);
+check("default --json remains a plain array for backwards compatibility", Array.isArray(plainJsonBad) && plainJsonBad.length === sumBadObj.count);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);

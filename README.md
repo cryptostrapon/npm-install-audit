@@ -65,6 +65,8 @@ cd /path/to/trusted-tools/npm-install-audit
 node ./audit.js /absolute/path/to/take-home-task
 ```
 
+Add `--json` for machine-readable array output, or `--json --summary` to wrap findings in `{ "findings": [...], "count": N, "version": "..." }` without changing exit codes.
+
 No dependency installation is needed for that standalone command. Review the
 scanner before trusting it; scanning is not a substitute for isolation.
 

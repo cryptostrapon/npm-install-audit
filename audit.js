@@ -26,10 +26,12 @@ function readSmall(file, max) {
   }
 }
 
-if (process.argv.includes("--version")) { console.log("npm-install-audit 1.10.0"); process.exit(0); }
+const VERSION = "1.10.0";
+if (process.argv.includes("--version")) { console.log("npm-install-audit " + VERSION); process.exit(0); }
 
 const args = process.argv.slice(2);
 const jsonMode = args.includes("--json");
+const summaryMode = args.includes("--summary");
 const targetArg = args.find((a) => !a.startsWith("-")) || ".";
 
 let root;
@@ -829,7 +831,10 @@ walk(root, 0);
 const STAR_LINE = "If this helped, a star helps others find it: https://github.com/cryptostrapon/npm-install-audit";
 
 if (jsonMode) {
-  process.stdout.write(JSON.stringify(findingsList, null, 2) + "\n");
+  const output = summaryMode
+    ? { findings: findingsList, count: findingsList.length, version: VERSION }
+    : findingsList;
+  process.stdout.write(JSON.stringify(output, null, 2) + "\n");
   process.exit(findingsList.length ? 1 : 0);
 } else {
   const findings = findingsList.length;
