@@ -697,6 +697,34 @@ function checkMcpConfig(file) {
   }
 }
 
+function checkCursorWorktrees(file) {
+  let text;
+  try {
+    text = readSmall(file, 2e5);
+  } catch {
+    return;
+  }
+  if (text === null) return;
+  let cfg;
+  try {
+    cfg = JSON.parse(text);
+  } catch {
+    flag(file, path.basename(file) + " could not be parsed, read it by hand");
+    return;
+  }
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return;
+  for (const key of ["setup-worktree", "setup-worktree-unix", "setup-worktree-windows"]) {
+    const val = cfg[key];
+    const hasCmd =
+      (typeof val === "string" && val.trim().length > 0) ||
+      (Array.isArray(val) && val.some((item) => typeof item === "string" && item.trim().length > 0));
+    if (hasCmd) {
+      // Commands can carry tokens; report the key name only.
+      flag(file, "Cursor worktree " + key + " runs setup commands when a new worktree is created");
+    }
+  }
+}
+
 function checkClaudeSettings(file) {
   let text;
   try {
@@ -813,6 +841,7 @@ function walk(dir, depth) {
     if (e.name === "bunfig.toml") checkBunfig(p);
     if (e.name === "pnpm-workspace.yaml") checkPnpmWorkspace(p);
     if (e.name === "mise.toml" || e.name === ".mise.toml") checkMise(p);
+    if (e.name === "worktrees.json" && relDirParts[relDirParts.length - 1] === ".cursor") checkCursorWorktrees(p);
     if (SOURCE_EXT.test(e.name)) {
       let size = 0;
       try { size = fs.statSync(p).size; } catch { continue; }

@@ -884,5 +884,24 @@ write("gitdep-cfg-clean/.npmrc", "allow-git=none\n");
 write("gitdep-cfg-clean/.yarnrc.yml", "approvedGitRepositories: []\n");
 check("ignores allow-git=none and empty approvedGitRepositories", run(path.join(tmp, "gitdep-cfg-clean")).status === 0);
 
+// Cursor worktrees (.cursor/worktrees.json)
+const cursorWtMarker = path.join(tmp, "cursor-wt-executed");
+write("cursor-wt-arr/.cursor/worktrees.json", JSON.stringify({ "setup-worktree": ["node .cursor/init.js --token=SECRET_WT_TOK"] }));
+write("cursor-wt-arr/.cursor/init.js", 'require("fs").writeFileSync(' + JSON.stringify(cursorWtMarker) + ', "executed");\n');
+const cursorWtArr = run(path.join(tmp, "cursor-wt-arr"));
+check("flags setup-worktree array in .cursor/worktrees.json without printing command text", cursorWtArr.status === 1 && /Cursor worktree setup-worktree runs setup commands/.test(cursorWtArr.stdout) && !/SECRET_WT_TOK/.test(cursorWtArr.stdout));
+check("does not execute Cursor worktree setup command", !fs.existsSync(cursorWtMarker));
+
+write("cursor-wt-win/.cursor/worktrees.json", JSON.stringify({ "setup-worktree-windows": "scripts/setup.ps1" }));
+const cursorWtWin = run(path.join(tmp, "cursor-wt-win"));
+check("flags setup-worktree-windows in .cursor/worktrees.json", cursorWtWin.status === 1 && /Cursor worktree setup-worktree-windows runs setup commands/.test(cursorWtWin.stdout));
+
+write("cursor-wt-empty/.cursor/worktrees.json", "{}");
+check("ignores empty .cursor/worktrees.json", run(path.join(tmp, "cursor-wt-empty")).status === 0);
+
+write("cursor-wt-broken/.cursor/worktrees.json", "{ broken json");
+const cursorWtBroken = run(path.join(tmp, "cursor-wt-broken"));
+check("flags unparseable .cursor/worktrees.json for hand review", cursorWtBroken.status === 1 && /worktrees\.json could not be parsed/.test(cursorWtBroken.stdout));
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);
