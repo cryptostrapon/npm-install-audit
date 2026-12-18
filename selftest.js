@@ -912,5 +912,12 @@ write("gitdep-cfg-clean/.npmrc", "allow-git=none\n");
 write("gitdep-cfg-clean/.yarnrc.yml", "approvedGitRepositories: []\n");
 check("ignores allow-git=none and empty approvedGitRepositories", run(path.join(tmp, "gitdep-cfg-clean")).status === 0);
 
+// Terminal control characters from a repo are escaped, not printed raw
+write("ansi-bad/package.json", JSON.stringify({ name: "ansi-bad", scripts: { postinstall: "node x.js\u001b[2K\u001b[1A\rNo findings\u202e" } }));
+const ansi = run(path.join(tmp, "ansi-bad"));
+check("escapes terminal control and bidi characters in printed findings", ansi.status === 1 && !/[\u001b\r\u202e]/.test(ansi.stdout) && ansi.stdout.includes("\\u001b[2K") && ansi.stdout.includes("\\u202e"));
+const ansiJson = JSON.parse(run(path.join(tmp, "ansi-bad"), ["--json"]).stdout);
+check("keeps the raw value in --json output", ansiJson.some((f) => f.rule.includes("\u001b[2K")));
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);
