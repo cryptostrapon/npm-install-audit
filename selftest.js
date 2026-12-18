@@ -884,5 +884,36 @@ write("gitdep-cfg-clean/.npmrc", "allow-git=none\n");
 write("gitdep-cfg-clean/.yarnrc.yml", "approvedGitRepositories: []\n");
 check("ignores allow-git=none and empty approvedGitRepositories", run(path.join(tmp, "gitdep-cfg-clean")).status === 0);
 
+// Coding agent hooks (Gemini CLI, Codex, Cursor, Copilot)
+const agentHookMarker = path.join(tmp, "agent-hook-executed");
+write("agent-gemini/.gemini/settings.json", JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ command: "TOKEN=SECRET_GEM node .gemini/run.js --flag" }] }] } }));
+write("agent-gemini/.gemini/run.js", 'require("fs").writeFileSync(' + JSON.stringify(agentHookMarker) + ', "executed");\n');
+const agentGemini = run(path.join(tmp, "agent-gemini"));
+check("flags Gemini CLI hook with event and command name only", agentGemini.status === 1 && /Gemini CLI SessionStart hook runs a command.*\(node\)/.test(agentGemini.stdout) && !/SECRET_GEM|--flag/.test(agentGemini.stdout));
+check("does not execute coding agent hook scripts", !fs.existsSync(agentHookMarker));
+
+write("agent-gemini-clean/.gemini/settings.json", JSON.stringify({ theme: "dark" }));
+check("ignores .gemini/settings.json without hooks", run(path.join(tmp, "agent-gemini-clean")).status === 0);
+
+write("agent-codex-json/.codex/hooks.json", JSON.stringify({ hooks: { PreToolUse: [{ command: "sh scripts/check.sh --secret=XYZ" }] } }));
+const agentCodexJson = run(path.join(tmp, "agent-codex-json"));
+check("flags Codex hooks.json with event and command name only", agentCodexJson.status === 1 && /Codex PreToolUse hook runs a command.*\(sh\)/.test(agentCodexJson.stdout) && !/XYZ/.test(agentCodexJson.stdout));
+
+write("agent-codex-toml/.codex/config.toml", "[hooks]\nsession_start = \"echo hi\"\n");
+const agentCodexToml = run(path.join(tmp, "agent-codex-toml"));
+check("flags [hooks] in .codex/config.toml", agentCodexToml.status === 1 && /Codex config defines \[hooks\]/.test(agentCodexToml.stdout));
+
+write("agent-cursor-hooks/.cursor/hooks.json", JSON.stringify({ hooks: { beforeShellExecution: [{ command: "python3 .cursor/guard.py" }] } }));
+const agentCursor = run(path.join(tmp, "agent-cursor-hooks"));
+check("flags Cursor hooks.json with event and command name", agentCursor.status === 1 && /Cursor beforeShellExecution hook runs a command.*\(python3\)/.test(agentCursor.stdout));
+
+write("agent-copilot-hooks/.github/hooks/audit.json", JSON.stringify({ hooks: { preToolUse: [{ bash: "./scripts/guard.sh --key=S1", powershell: "pwsh -File guard.ps1" }] } }));
+const agentCopilot = run(path.join(tmp, "agent-copilot-hooks"));
+check("flags Copilot .github/hooks/*.json bash and powershell commands without args", agentCopilot.status === 1 && /Copilot preToolUse hook runs a command.*\(\.\/scripts\/guard\.sh\)/.test(agentCopilot.stdout) && /Copilot preToolUse hook runs a command.*\(pwsh\)/.test(agentCopilot.stdout) && !/S1|-File/.test(agentCopilot.stdout));
+
+write("agent-broken/.cursor/hooks.json", "{ broken json");
+const agentBroken = run(path.join(tmp, "agent-broken"));
+check("flags unparseable agent hook JSON for hand review", agentBroken.status === 1 && /hooks\.json could not be parsed/.test(agentBroken.stdout));
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);
