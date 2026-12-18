@@ -86,11 +86,18 @@ const GIT_CONFIG_RISKY = [
 
 const findingsList = [];
 
+// Values printed below come from files in the scanned repo. Escape control
+// characters (including newlines and ANSI escape sequences) and bidi overrides
+// so a malicious repo cannot erase, fake or reorder findings in the terminal.
+const UNSAFE_TERMINAL_CHARS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const safeText = (s) =>
+  String(s).replace(UNSAFE_TERMINAL_CHARS, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+
 const flag = (file, msg) => {
   const rel = path.relative(root, file);
   findingsList.push({ file: rel, rule: msg, message: rel + ": " + msg });
   if (!jsonMode) {
-    console.log("! " + rel + ": " + msg);
+    console.log("! " + safeText(rel) + ": " + safeText(msg));
   }
 };
 
