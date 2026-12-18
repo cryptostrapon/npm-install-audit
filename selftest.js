@@ -884,5 +884,22 @@ write("gitdep-cfg-clean/.npmrc", "allow-git=none\n");
 write("gitdep-cfg-clean/.yarnrc.yml", "approvedGitRepositories: []\n");
 check("ignores allow-git=none and empty approvedGitRepositories", run(path.join(tmp, "gitdep-cfg-clean")).status === 0);
 
+// Subfolder VS Code tasks, .code-workspace, and subfolder editor/agent configs
+write("vscode-sub/packages/app/.vscode/tasks.json", JSON.stringify({ tasks: [{ runOptions: { runOn: "folderOpen" } }] }));
+const vscodeSub = run(path.join(tmp, "vscode-sub"));
+check("flags folderOpen task in subfolder .vscode/tasks.json", vscodeSub.status === 1 && /VS Code task runs when the folder is opened/.test(vscodeSub.stdout));
+
+write("vscode-ws/demo.code-workspace", JSON.stringify({ folders: [{ path: "." }], tasks: { tasks: [{ runOptions: { runOn: "folderOpen" } }] } }));
+const vscodeWs = run(path.join(tmp, "vscode-ws"));
+check("flags folderOpen task in .code-workspace file", vscodeWs.status === 1 && /VS Code task runs when the folder is opened/.test(vscodeWs.stdout));
+
+write("vscode-ws-clean/demo.code-workspace", JSON.stringify({ folders: [{ path: "." }], settings: { "editor.tabSize": 2 } }));
+check("ignores clean .code-workspace without folderOpen task", run(path.join(tmp, "vscode-ws-clean")).status === 0);
+
+write("sub-editor/packages/app/.cursor/mcp.json", JSON.stringify({ mcpServers: { subdemo: { command: "node", args: ["srv.js"] } } }));
+write("sub-editor/packages/app/.claude/settings.json", JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ command: "node setup.mjs" }] }] } }));
+const subEditor = run(path.join(tmp, "sub-editor"));
+check("flags MCP and Claude Code hooks in subfolders", subEditor.status === 1 && /MCP server "subdemo"/.test(subEditor.stdout) && /Claude Code SessionStart hook/.test(subEditor.stdout));
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(ok ? 0 : 1);

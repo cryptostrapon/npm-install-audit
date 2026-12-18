@@ -163,7 +163,7 @@ The step fails when anything is flagged and sets the `findings` output to the nu
 - very long encoded strings
 - active git hooks in `.git/hooks` (anything that is not a `.sample` file), and hooks that download and run code
 - risky `.git/config` entries: `core.hooksPath`, `core.fsmonitor`, `sshCommand`, `pager`, `editor`, aliases that run shell commands, filter and diff drivers
-- VS Code tasks that run when the folder is opened (`"runOn": "folderOpen"`)
+- VS Code tasks that run when the folder is opened (`"runOn": "folderOpen"`) in `.vscode/tasks.json` (root or subfolders) and `*.code-workspace` files
 - MCP server `command` entries in `.cursor/mcp.json`, `.vscode/mcp.json` and root `mcp.json`, which start a local command when the editor or coding agent loads the project (also common in legitimate projects)
 - Claude Code hook commands in `.claude/settings.json` and `.claude/settings.local.json`, which the coding agent runs when a session starts or it uses a tool in the project (also common in legitimate projects)
 - `.envrc` files, which [direnv](https://direnv.net/) runs as a shell script when you enter the folder after `direnv allow` (also common in legitimate projects)
